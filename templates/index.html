@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Router Monitor</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+</head>
+<body>
+<div class="app">
+  <aside class="rail">
+    <div class="brand">
+      <div class="brand-mark"></div>
+      <div>
+        <h1>Router Monitor</h1>
+        <span>SNMP · LAN · traps</span>
+      </div>
+    </div>
+
+    <nav class="nav" id="nav">
+      <button data-tab="overview" class="active">Overview</button>
+      <button data-tab="hosts">Devices</button>
+      <button data-tab="flows">Connections</button>
+      <button data-tab="events">Alerts &amp; traps</button>
+      <button data-tab="settings">Settings</button>
+      <button data-tab="tools">SNMP tools</button>
+    </nav>
+
+    <div class="rail-foot" id="railStatus">
+      <div class="row"><span class="dot-status" data-src="snmp"></span>SNMP <span class="state" id="railSnmp">—</span></div>
+      <div class="row"><span class="dot-status" data-src="dns"></span>DNS <span class="state" id="railDns">—</span></div>
+      <div class="row"><span class="dot-status" data-src="flows"></span>SSH flows <span class="state" id="railFlows">—</span></div>
+      <div class="row"><span class="dot-status" data-src="traps"></span>Traps <span class="state" id="railTraps">—</span></div>
+    </div>
+  </aside>
+
+  <main>
+    <div class="topbar">
+      <div class="identity">
+        <h2 id="siteName">Router Monitor</h2>
+        <div class="router" id="routerLine">Connecting to the monitor…</div>
+      </div>
+      <div class="head-tools">
+        <div class="chips" id="topChips"></div>
+        <button class="btn small ghost" id="refreshBtn">Refresh</button>
+      </div>
+    </div>
+
+    <div class="banner" id="connBanner" hidden></div>
+
+    <!-- ------------------------------------------------------- overview -->
+    <section class="pane active" id="pane-overview">
+      <div class="kpi-grid">
+        <article class="card kpi">
+          <div class="kpi-head">WAN download <span class="pill" id="wanPill">—</span></div>
+          <div class="kpi-value"><span class="accent-down" id="wanRx">—</span><small>Mbps</small></div>
+          <div class="kpi-sub" id="wanRxSub">waiting for samples</div>
+          <canvas id="sparkWanRx" height="46"></canvas>
+        </article>
+        <article class="card kpi">
+          <div class="kpi-head">WAN upload</div>
+          <div class="kpi-value"><span class="accent-up" id="wanTx">—</span><small>Mbps</small></div>
+          <div class="kpi-sub" id="wanTxSub">waiting for samples</div>
+          <canvas id="sparkWanTx" height="46"></canvas>
+        </article>
+        <article class="card kpi">
+          <div class="kpi-head">Devices</div>
+          <div class="kpi-value" id="kpiHosts">—</div>
+          <div class="kpi-sub" id="kpiHostsSub">seen in ARP</div>
+        </article>
+        <article class="card kpi">
+          <div class="kpi-head">Connections</div>
+          <div class="kpi-value" id="kpiConns">—</div>
+          <div class="kpi-sub" id="kpiConnsSub">SNMP-only</div>
+        </article>
+        <article class="card kpi">
+          <div class="kpi-head">Router uptime</div>
+          <div class="kpi-value" id="kpiUptime">—</div>
+          <div class="kpi-sub" id="kpiRouterSub">—</div>
+        </article>
+      </div>
+
+      <div class="grid-2">
+        <article class="card">
+          <header class="card-head"><h2>Interfaces</h2><span class="muted" id="ifCount"></span></header>
+          <div class="table-wrap">
+            <table class="table">
+              <thead><tr>
+                <th>Status</th><th>Interface</th><th>Role</th><th>Type</th>
+                <th class="num">Speed</th><th class="num">↓ Mbps</th><th class="num">↑ Mbps</th>
+              </tr></thead>
+              <tbody id="ifBody"><tr class="empty"><td colspan="7">Waiting for the first poll…</td></tr></tbody>
+            </table>
+          </div>
+        </article>
+        <div class="stack">
+          <article class="card">
+            <header class="card-head"><h2>Data sources</h2></header>
+            <div class="source-list" id="sourceList"></div>
+          </article>
+          <article class="card">
+            <header class="card-head"><h2>Router</h2><button class="link" data-goto="settings">Edit</button></header>
+            <dl class="meta" id="routerMeta"><dt>Status</dt><dd>waiting…</dd></dl>
+          </article>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <article class="card">
+          <header class="card-head"><h2>Top talkers</h2><button class="link" data-goto="hosts">All devices</button></header>
+          <div class="talkers" id="topTalkers"><div class="skeleton">No host samples yet.</div></div>
+        </article>
+        <article class="card">
+          <header class="card-head"><h2>Recent alerts</h2><button class="link" data-goto="events">All events</button></header>
+          <div class="event-list compact" id="overviewAlerts"><div class="skeleton">No alerts.</div></div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ---------------------------------------------------------- devices -->
+    <section class="pane" id="pane-hosts">
+      <article class="card">
+        <header class="card-head">
+          <h2>Devices</h2>
+          <div class="head-tools">
+            <input id="hostSearch" class="search" placeholder="Search name, IP, MAC, app…" autocomplete="off">
+            <select id="hostSort">
+              <option value="traffic">Sort: traffic</option>
+              <option value="conns">Sort: connections</option>
+              <option value="name">Sort: name</option>
+              <option value="ip">Sort: IP</option>
+            </select>
+          </div>
+        </header>
+        <div class="hint" id="namingHint" hidden></div>
+        <div class="table-wrap tall">
+          <table class="table">
+            <thead><tr>
+              <th>Device</th><th>IP</th><th>MAC</th>
+              <th class="num">↓ Mbps</th><th class="num">↑ Mbps</th>
+              <th class="num">Conns</th><th>Top app</th><th>First seen</th>
+            </tr></thead>
+            <tbody id="hostBody"><tr class="empty"><td colspan="8">Waiting for ARP entries…</td></tr></tbody>
+          </table>
+        </div>
+      </article>
+
+      <article class="card" id="hostDetail" hidden>
+        <header class="card-head">
+          <h2 id="hostDetailTitle">Device history</h2>
+          <span class="muted" id="hostDetailMeta"></span>
+        </header>
+        <canvas class="spark big" id="sparkHost" height="120"></canvas>
+        <div class="legend"><span class="lg rx">Download</span><span class="lg tx">Upload</span></div>
+      </article>
+    </section>
+
+    <!-- ---------------------------------------------------------- flows -->
+    <section class="pane" id="pane-flows">
+      <article class="card">
+        <header class="card-head">
+          <h2>Live connections</h2>
+          <div class="head-tools">
+            <input id="flowSearch" class="search" placeholder="Search source, destination, app, port…" autocomplete="off">
+            <span class="muted" id="flowCount"></span>
+          </div>
+        </header>
+        <div class="hint" id="flowHint" hidden></div>
+        <div class="table-wrap tall">
+          <table class="table">
+            <thead><tr>
+              <th>Source</th><th>Destination</th><th>App</th><th>Proto</th>
+              <th>State</th><th class="num">Age</th><th class="num">Bytes</th>
+            </tr></thead>
+            <tbody id="flowBody"><tr class="empty"><td colspan="7">Waiting for connection data…</td></tr></tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+
+    <!-- ---------------------------------------------------------- events -->
+    <section class="pane" id="pane-events">
+      <div class="grid-2 equal">
+        <article class="card">
+          <header class="card-head"><h2>Alerts</h2><span class="muted" id="alertCount"></span></header>
+          <div class="event-list tall" id="alertList"><div class="skeleton">No alerts recorded.</div></div>
+        </article>
+        <article class="card">
+          <header class="card-head"><h2>SNMP traps</h2><span class="muted" id="trapCount"></span></header>
+          <div class="event-list tall" id="trapList"><div class="skeleton">No traps received.</div></div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ---------------------------------------------------------- settings -->
+    <section class="pane" id="pane-settings">
+      <form id="settingsForm" autocomplete="off" onsubmit="return false">
+        <div class="settings-grid">
+          <article class="card">
+            <h3>Site &amp; router</h3>
+            <p class="sub">What this dashboard monitors. The router address may be a hostname.</p>
+            <div class="field-row">
+              <div class="field"><label for="siteNameInput">Site name</label><input id="siteNameInput" maxlength="80"></div>
+              <div class="field"><label for="routerNameInput">Router label</label><input id="routerNameInput" maxlength="80"></div>
+            </div>
+            <div class="field-row">
+              <div class="field grow"><label for="routerIp">Router IP / hostname</label><input id="routerIp" placeholder="192.168.1.1"></div>
+              <div class="field narrow"><label for="snmpPort">SNMP port</label><input id="snmpPort" type="number" min="1" max="65535"></div>
+            </div>
+            <div class="field">
+              <label for="lanCidr">LAN subnet (CIDR)</label>
+              <input id="lanCidr" placeholder="192.168.1.0/24">
+              <span class="help">Only ARP entries inside this subnet are listed. Must match the LAN behind the router.</span>
+            </div>
+          </article>
+
+          <article class="card">
+            <h3>SNMP access</h3>
+            <p class="sub">Read credentials used for polling. Stored secrets are never sent back to the browser.</p>
+            <div class="field-row">
+              <div class="field"><label for="snmpVersion">Version</label>
+                <select id="snmpVersion">
+                  <option value="1">v1</option>
+                  <option value="2c">v2c</option>
+                  <option value="3">v3</option>
+                </select>
+              </div>
+              <div class="field narrow"><label for="snmpTimeout">Timeout (s)</label><input id="snmpTimeout" type="number" step="0.5" min="0.5" max="30"></div>
+              <div class="field narrow"><label for="snmpRetries">Retries</label><input id="snmpRetries" type="number" min="0" max="5"></div>
+            </div>
+
+            <div id="communityBlock">
+              <div class="field-row">
+                <div class="field">
+                  <label for="communityGet">Community (read)</label>
+                  <input id="communityGet" type="password" autocomplete="new-password">
+                  <span class="help" id="communityGetHelp"></span>
+                </div>
+                <div class="field">
+                  <label for="communitySet">Community (write)</label>
+                  <input id="communitySet" type="password" autocomplete="new-password">
+                  <span class="help" id="communitySetHelp"></span>
+                </div>
+              </div>
+            </div>
+
+            <div id="v3Block">
+              <div class="field-row">
+                <div class="field"><label for="v3User">Username</label><input id="v3User" maxlength="80"></div>
+                <div class="field"><label for="v3Level">Security level</label>
+                  <select id="v3Level">
+                    <option value="noAuthNoPriv">noAuthNoPriv</option>
+                    <option value="authNoPriv">authNoPriv</option>
+                    <option value="authPriv">authPriv</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field-row">
+                <div class="field"><label for="v3AuthProto">Auth protocol</label>
+                  <select id="v3AuthProto">
+                    <option>MD5</option><option>SHA</option><option>SHA224</option>
+                    <option>SHA256</option><option>SHA384</option><option>SHA512</option>
+                  </select>
+                </div>
+                <div class="field"><label for="v3AuthPass">Auth password</label><input id="v3AuthPass" type="password" autocomplete="new-password"><span class="help" id="v3AuthHelp"></span></div>
+              </div>
+              <div class="field-row">
+                <div class="field"><label for="v3PrivProto">Privacy protocol</label>
+                  <select id="v3PrivProto">
+                    <option>DES</option><option>3DES</option><option>AES</option>
+                    <option>AES192</option><option>AES256</option>
+                  </select>
+                </div>
+                <div class="field"><label for="v3PrivPass">Privacy password</label><input id="v3PrivPass" type="password" autocomplete="new-password"><span class="help" id="v3PrivHelp"></span></div>
+              </div>
+              <div class="field"><label for="v3Context">Context name (optional)</label><input id="v3Context" maxlength="120"></div>
+            </div>
+
+            <label class="check"><input type="checkbox" id="allowSet"> Allow SNMP SET from the Tools page (risky, off by default)</label>
+          </article>
+
+          <article class="card">
+            <h3>Interfaces &amp; roles</h3>
+            <p class="sub">Pin which SNMP interfaces carry WAN and LAN traffic. Leave 0 / empty to auto-detect by name.</p>
+            <div class="field-row">
+              <div class="field narrow"><label for="wanIf">WAN ifIndex</label><input id="wanIf" type="number" min="0"></div>
+              <div class="field"><label for="wanIfName">WAN name match</label><input id="wanIfName" placeholder="eth0, wan, pppoe…"></div>
+            </div>
+            <div class="field-row">
+              <div class="field narrow"><label for="lanIf">LAN ifIndex</label><input id="lanIf" type="number" min="0"></div>
+              <div class="field"><label for="lanIfName">LAN name match</label><input id="lanIfName" placeholder="br0, lan, bridge…"></div>
+            </div>
+            <div class="code-note" id="ifHint">The interface list appears after the first poll.</div>
+          </article>
+
+          <article class="card">
+            <h3>Polling &amp; history</h3>
+            <p class="sub">How often SNMP is polled and how long samples are retained in SQLite.</p>
+            <div class="field-row">
+              <div class="field"><label for="pollInterval">Poll interval (s)</label><input id="pollInterval" type="number" min="1" max="120"></div>
+              <div class="field"><label for="historyInterval">History interval (s)</label><input id="historyInterval" type="number" min="5" max="3600"></div>
+              <div class="field"><label for="retentionHours">Retention (hours)</label><input id="retentionHours" type="number" min="1" max="8760"></div>
+            </div>
+            <p class="sub" style="margin:2px 0 0">History lives in <span class="code-note" style="display:inline-block;padding:1px 6px">data/router.db</span>.</p>
+          </article>
+
+          <article class="card span-2">
+            <h3>Device naming</h3>
+            <p class="sub">SNMP exposes only IP + MAC. Names come from DHCP leases (via SSH), DNS PTR, mDNS/Bonjour, NetBIOS, and manual aliases below.</p>
+            <div class="field-row">
+              <div class="field"><label for="dnsServers">DNS servers for PTR (comma separated)</label><input id="dnsServers" placeholder="192.168.1.1"></div>
+              <div class="field"><label for="dnsFallback">Public fallback</label><input id="dnsFallback" placeholder="1.1.1.1"></div>
+              <div class="field narrow"><label for="dnsTimeout">Timeout (s)</label><input id="dnsTimeout" type="number" step="0.5" min="0.5" max="15"></div>
+              <div class="field narrow"><label for="dnsTtl">Cache TTL (s)</label><input id="dnsTtl" type="number" min="60" max="86400"></div>
+            </div>
+            <div class="field-row" style="margin-bottom:10px">
+              <label class="check" style="margin:0"><input type="checkbox" id="dnsEnabled"> Use DNS</label>
+              <label class="check" style="margin:0"><input type="checkbox" id="dnsMdns"> mDNS / Bonjour</label>
+              <label class="check" style="margin:0"><input type="checkbox" id="dnsNbns"> NetBIOS (Windows)</label>
+            </div>
+            <div class="field">
+              <label for="aliasesInput">Manual aliases — one per line, <code>ip = name</code></label>
+              <textarea id="aliasesInput" placeholder="192.168.1.50 = office printer&#10;192.168.1.23 = living room TV"></textarea>
+              <span class="help">Aliases always win over discovered names and are safe to use for phones with randomized MACs.</span>
+            </div>
+          </article>
+
+          <article class="card">
+            <h3>SSH flow collection <span class="tag">optional</span></h3>
+            <p class="sub">SNMP cannot see individual connections or apps. When the router runs SSH, the monitor reads its connection table and dnsmasq leases for source → destination, per-host rates and app inference.</p>
+            <label class="check"><input type="checkbox" id="sshEnabled"> Enable SSH flow collection</label>
+            <div class="field-row">
+              <div class="field narrow"><label for="sshPort">SSH port</label><input id="sshPort" type="number" min="1" max="65535"></div>
+              <div class="field"><label for="sshUser">Username</label><input id="sshUser" maxlength="80"></div>
+              <div class="field"><label for="sshPass">Password</label><input id="sshPass" type="password" autocomplete="new-password"><span class="help" id="sshPassHelp"></span></div>
+            </div>
+            <p class="sub" style="margin:0">Requires the Python package <code>asyncssh</code>.</p>
+          </article>
+
+          <article class="card">
+            <h3>Alerts</h3>
+            <p class="sub">Thresholds are evaluated on every poll. An alert fires after 3 consecutive polls above the limit, then cools down.</p>
+            <div class="field-row">
+              <div class="field"><label for="wanWarn">WAN warn (Mbps)</label><input id="wanWarn" type="number" min="0" step="1"></div>
+              <div class="field"><label for="wanCrit">WAN critical (Mbps)</label><input id="wanCrit" type="number" min="0" step="1"></div>
+            </div>
+            <div class="field-row">
+              <div class="field"><label for="hostWarn">Host warn (Mbps)</label><input id="hostWarn" type="number" min="0" step="1"></div>
+              <div class="field"><label for="hostCrit">Host critical (Mbps)</label><input id="hostCrit" type="number" min="0" step="1"></div>
+            </div>
+            <div class="field-row">
+              <div class="field"><label for="connsWarn">Connections warn</label><input id="connsWarn" type="number" min="1" step="1"></div>
+              <div class="field"><label for="alertCooldown">Cooldown (s)</label><input id="alertCooldown" type="number" min="30" step="10"></div>
+            </div>
+          </article>
+
+          <article class="card">
+            <h3>Traps &amp; web server</h3>
+            <p class="sub">SNMP traps arrive on UDP; the dashboard listens on its own port. Web binding changes need an app restart.</p>
+            <div class="field-row">
+              <label class="check" style="margin:0 14px 11px 0"><input type="checkbox" id="trapsEnabled"> Receive traps</label>
+              <div class="field narrow"><label for="trapPort">Trap UDP port</label><input id="trapPort" type="number" min="1" max="65535"></div>
+              <div class="field narrow"><label for="refreshMs">Refresh (ms)</label><input id="refreshMs" type="number" min="1000" max="30000" step="500"></div>
+            </div>
+            <div class="field-row">
+              <div class="field"><label for="webHost">Bind host</label><input id="webHost" placeholder="0.0.0.0"></div>
+              <div class="field narrow"><label for="webPort">Web port</label><input id="webPort" type="number" min="1" max="65535"></div>
+            </div>
+            <div class="field-row">
+              <div class="field"><label for="maxFlows">Max flows kept</label><input id="maxFlows" type="number" min="10" max="2000"></div>
+              <div class="field"><label for="maxHosts">Max hosts kept</label><input id="maxHosts" type="number" min="10" max="5000"></div>
+            </div>
+          </article>
+        </div>
+
+        <div class="form-actions">
+          <div class="test-out" id="testOut"></div>
+          <button type="button" class="btn ghost" id="testBtn">Test connection</button>
+          <button type="button" class="btn primary" id="saveBtn">Save &amp; restart</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- ---------------------------------------------------------- tools -->
+    <section class="pane" id="pane-tools">
+      <div class="grid-2 equal">
+        <article class="card">
+          <header class="card-head"><h2>SNMP GET / WALK</h2><span class="muted" id="toolsVersion"></span></header>
+          <div class="tools-oid-row">
+            <div class="fld">
+              <label for="toolOid">Object identifier</label>
+              <input id="toolOid" class="mono" placeholder="1.3.6.1.2.1.1.1.0" value="1.3.6.1.2.1.1.1.0">
+            </div>
+            <label class="check" style="margin:0 0 8px"><input type="checkbox" id="toolWalk"> Walk subtree</label>
+            <div class="fld" style="flex:0 0 110px">
+              <label for="toolMaxRows">Max rows</label>
+              <input id="toolMaxRows" type="number" min="1" max="500" value="100">
+            </div>
+            <button class="btn" id="toolGetBtn">Query</button>
+          </div>
+          <div class="quick-oids" id="quickOids"></div>
+          <div class="table-wrap tool-table-wrap">
+            <table class="table mono">
+              <thead><tr><th>OID</th><th>Value</th></tr></thead>
+              <tbody id="toolBody"><tr class="empty"><td colspan="2">Run a query to see values.</td></tr></tbody>
+            </table>
+          </div>
+        </article>
+
+        <article class="card" id="setCard">
+          <header class="card-head"><h2>SNMP SET</h2><span class="pill" id="setState">disabled</span></header>
+          <p class="sub">Writes to the live device using the stored write community. Disabled unless <code>allow_set</code> is enabled in Settings. Never test SET against a production router.</p>
+          <div class="field"><label for="setOid">OID</label><input id="setOid" class="mono" placeholder="1.3.6.1.2.1.1.4.0"></div>
+          <div class="field-row">
+            <div class="field"><label for="setType">Type</label>
+              <select id="setType">
+                <option>string</option><option>integer</option><option>oid</option>
+                <option>ipaddress</option><option>gauge</option><option>timeticks</option>
+                <option>counter32</option><option>counter64</option>
+              </select>
+            </div>
+            <div class="field grow"><label for="setValue">Value</label><input id="setValue" class="mono"></div>
+          </div>
+          <label class="check"><input type="checkbox" id="setConfirm"> I understand this changes device configuration</label>
+          <button class="btn danger" id="setBtn" disabled>Send SET</button>
+          <div class="test-out" id="setOut"></div>
+        </article>
+      </div>
+    </section>
+
+    <noscript><p class="muted">This dashboard requires JavaScript.</p></noscript>
+  </main>
+</div>
+
+<script src="{{ url_for('static', filename='chart.js') }}"></script>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

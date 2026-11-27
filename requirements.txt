@@ -1,0 +1,4 @@
+flask>=3.0
+pysnmp>=7.1
+dnspython>=2.6
+asyncssh>=2.14

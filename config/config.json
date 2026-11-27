@@ -1,0 +1,74 @@
+{
+  "site": {
+    "name": "My Network"
+  },
+  "router": {
+    "name": "Router",
+    "ip": "192.168.1.1",
+    "port": 161,
+    "snmp": {
+      "version": "2c",
+      "community_get": "public",
+      "community_set": "",
+      "v3": {
+        "username": "",
+        "level": "authPriv",
+        "auth_protocol": "SHA",
+        "auth_password": "",
+        "priv_protocol": "AES",
+        "priv_password": "",
+        "context": ""
+      },
+      "timeout": 2,
+      "retries": 1,
+      "allow_set": false
+    },
+    "wan_if": 0,
+    "lan_if": 0,
+    "wan_if_name": "",
+    "lan_if_name": ""
+  },
+  "lan_cidr": "192.168.1.0/24",
+  "aliases": {},
+  "poll_interval": 5,
+  "history_interval": 15,
+  "retention_hours": 24,
+  "dns": {
+    "enabled": true,
+    "mdns": true,
+    "nbns": true,
+    "servers": [],
+    "fallback": [
+      "1.1.1.1"
+    ],
+    "timeout": 2.0,
+    "cache_ttl": 900
+  },
+  "traps": {
+    "enabled": true,
+    "listen_port": 1162
+  },
+  "thresholds": {
+    "wan_mbps_warn": 50,
+    "wan_mbps_crit": 100,
+    "host_mbps_warn": 20,
+    "host_mbps_crit": 50,
+    "host_conns_warn": 200,
+    "alert_cooldown_s": 300
+  },
+  "ssh_flows": {
+    "enabled": false,
+    "port": 22,
+    "username": "admin",
+    "password": ""
+  },
+  "web": {
+    "host": "0.0.0.0",
+    "port": 7788,
+    "refresh_ms": 3000
+  },
+  "ui": {
+    "max_flows": 150,
+    "max_hosts": 200
+  }
+}
